@@ -1,5 +1,5 @@
 import {
-  Alert, Box, Button, Card, CardContent, Chip, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery,
+  Alert, Box, Button, Card, CardContent, Chip, Collapse, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery,
 } from '@mui/material';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
@@ -62,6 +62,18 @@ const controlesUltimos30Dias = (vehiculo) => (vehiculo.controles || [])
     && Date.now() - new Date(control.fecha).getTime() <= 30 * 24 * 60 * 60 * 1000)
   .sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
 
+// Un bloque del historial de imágenes: la fecha y las fotos de un control del vehículo.
+function ImagenesDeControl({ control }) {
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
+        Jornada del {new Date(control.fecha).toLocaleDateString('es-AR')}
+      </Typography>
+      <GaleriaImagenes key={control.imagenes.join()} ids={control.imagenes} descripcion="Imagen de la jornada" />
+    </Box>
+  );
+}
+
 function Vehiculos({ gestionable = false, accionNuevo }) {
   const { actualizarAsignacionVehiculo, actualizarVehiculo } = useAppData();
   // GET /vehiculos: cada vehículo ya trae su técnico.
@@ -75,6 +87,8 @@ function Vehiculos({ gestionable = false, accionNuevo }) {
   const [formularioEdicion, establecerFormularioEdicion] = useState(null);
   const [errorEdicion, establecerErrorEdicion] = useState('');
   const [resultadosPorPagina, establecerResultadosPorPagina] = useState(10);
+  // Id del vehículo con las imágenes anteriores desplegadas (al abrir otro, vuelve a mostrar solo la última).
+  const [imagenesDesplegadas, establecerImagenesDesplegadas] = useState(null);
 
   const tecnicosCargados = useCargaDiferida(cargarTecnicosActivos, Boolean(asignacionPendiente));
   const tecnicos = tecnicosCargados || [];
@@ -191,6 +205,8 @@ function Vehiculos({ gestionable = false, accionNuevo }) {
     },
   ] : [];
   const historialImagenes = vehiculoDetalle ? controlesUltimos30Dias(vehiculoDetalle) : [];
+  const [ultimoControl, ...controlesAnteriores] = historialImagenes;
+  const anterioresVisibles = Boolean(vehiculoDetalle) && imagenesDesplegadas === vehiculoDetalle.id;
 
   // En celular y tablet la tabla no entra: se muestra una tarjeta por vehículo.
   const esPantallaChica = useMediaQuery((tema) => tema.breakpoints.down('md'));
@@ -406,21 +422,29 @@ function Vehiculos({ gestionable = false, accionNuevo }) {
                 No hay imágenes de jornadas registradas en los últimos 30 días.
               </Typography>
             ) : (
+              // Se ve solo el control más reciente; los anteriores se despliegan con el botón (y sus
+              // fotos recién se piden al desplegarlos).
               <Stack spacing={2}>
-                {historialImagenes.map((control, indice) => (
-                  <Box key={`${control.fecha || 'sin-fecha'}-${indice}`}>
-                    <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
-                      Jornada del {control.fecha
-                        ? new Date(control.fecha).toLocaleDateString('es-AR')
-                        : 'fecha no informada'}
-                    </Typography>
-                    <GaleriaImagenes
-                      key={control.imagenes.join()}
-                      ids={control.imagenes}
-                      descripcion="Imagen de la jornada"
-                    />
-                  </Box>
-                ))}
+                <ImagenesDeControl control={ultimoControl} />
+                {controlesAnteriores.length > 0 && (
+                  <>
+                    <Collapse in={anterioresVisibles} unmountOnExit>
+                      <Stack spacing={2}>
+                        {controlesAnteriores.map((control, indice) => (
+                          <ImagenesDeControl key={`${control.fecha}-${indice}`} control={control} />
+                        ))}
+                      </Stack>
+                    </Collapse>
+                    <Box>
+                      <Button
+                        size="small"
+                        onClick={() => establecerImagenesDesplegadas(anterioresVisibles ? null : vehiculoDetalle.id)}
+                      >
+                        {anterioresVisibles ? 'Ver menos' : `Ver jornadas anteriores (${controlesAnteriores.length})`}
+                      </Button>
+                    </Box>
+                  </>
+                )}
               </Stack>
             )}
           </Box>
